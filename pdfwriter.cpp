@@ -198,7 +198,7 @@ void PdfWriter::write(std::ostream& out)
   int idAnnotsBase = idImagesBase + int(mEntries.size());
   int nAnnots = 0;
   for(const Page& page : pages)
-    nAnnots += page.annots.size();
+    nAnnots += int(page.annots.size() + page.links.size());
   int annotId = idAnnotsBase;
   int idContentsBase = idAnnotsBase + nAnnots;
 
@@ -215,9 +215,9 @@ void PdfWriter::write(std::ostream& out)
            "   /MediaBox [ 0 0 " << page.width << " " << page.height << " ]\n" <<
            "   /Contents " << (idContentsBase + ii) << " 0 R" << "\n" <<
            "   /Resources " << idResources << " 0 R" << "\n";
-    if(!page.annots.empty()) {
+    if(!page.annots.empty() || !page.links.empty()) {
       out << "   /Annots [ ";
-      for(int jj = 0; jj < int(page.annots.size()); ++jj)
+      for(size_t jj = 0; jj < page.annots.size() + page.links.size(); ++jj)
         out << annotId++ << " 0 R ";
       out << "]\n";
     }
@@ -244,6 +244,23 @@ void PdfWriter::write(std::ostream& out)
     for(const std::string& annot : page.annots) {
       offsets.push_back(out.tellp());
       out << objId++ << " 0 obj\n<<\n" << annot << ">>\nendobj\n\n";
+    }
+    // the links handed in, after the ones the page drew: a tap that lands on both follows one of these
+    for(const Link& link : page.links) {
+      // PDF rectangles come bottom up (x0 y0 x1 y1); the links are given with the origin at the top left
+      real l = link.rect.left, r = link.rect.right;
+      real bottom = page.height - link.rect.bottom, top = page.height - link.rect.top;
+      const Page& target = pages[link.page];
+      offsets.push_back(out.tellp());
+      out << objId++ << " 0 obj\n<<\n" <<
+             "   /Type /Annot\n"
+             "   /Subtype /Link\n" <<
+             fstring("   /Rect [%.3f %.3f %.3f %.3f]\n", l, bottom, r, top) <<
+             "   /BS << /W 0 >>\n"  // border width - default is 1; set to 0 to show no border
+             "   /F 4\n" <<
+             fstring("   /A << /Type /Action  /S /GoTo  /D [%d 0 R /XYZ %.3f %.3f 0] >>\n",
+                 link.page + idPagesBase, link.pos.x, target.height - link.pos.y) <<
+             ">>\nendobj\n\n";
     }
   }
 
@@ -297,6 +314,12 @@ void PdfWriter::newPage(real w, real h, real ptsPerDim)
   initialTransform = Transform2D(ptsPerDim, 0, 0, -ptsPerDim, 0, h);  // flip y
 }
 
+void PdfWriter::addLink(const Rect& rect, int page, const Point& pos)
+{
+  if(currPage && rect.isValid())
+    currPage->links.push_back(Link(rect, page, pos));
+}
+
 template<class... Args>
 void PdfWriter::writef(const char* fmt, Args&&... args)
 {
@@ -316,6 +339,15 @@ void PdfWriter::writef(const char* fmt, Args&&... args)
   currPage->content += "\n";
 }
 
+void PdfWriter::drawNodeMoved(const SvgNode* node, real dx, real dy)
+{
+  // the transform a page is written with is set by newPage() and reset for every node, so the move goes into it
+  Transform2D keep = initialTransform;
+  initialTransform = initialTransform * Transform2D::translating(dx, dy);
+  drawNode(node);
+  initialTransform = keep;
+}
+
 void PdfWriter::drawNode(const SvgNode* node)
 {
   if(!node || !node->isVisible())
@@ -323,11 +355,16 @@ void PdfWriter::drawNode(const SvgNode* node)
 
   extraStates.reserve(32);
   extraStates.emplace_back();
+  // The transform this draw sets is its own: it is written as a delta, so it has to start from the state the page is
+  // written with, not from whatever the draw before it left behind (a page can be drawn more than once - see
+  // drawNodeMoved(), where one long sheet is cut into the sheets it is printed on).
+  save();
   reset();
   if(node->parent())  // && !standalone
     applyParentStyle(node);
   draw(node);
   extraStates.clear();
+  restore();
 }
 
 // reset graphics state (used for drawing patterns)

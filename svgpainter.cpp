@@ -366,6 +366,12 @@ void SvgPainter::applyStyle(const SvgNode* node, bool forBounds)
 
   if(node->hasExt())
     node->ext()->applyStyle(this);
+
+  // A colour the application asked this node to be drawn in, rather than the one it carries (see SvgNode::fillOverride).
+  if(node->fillOverride.isValid())
+    p->setFillBrush(node->fillOverride);
+  if(node->strokeOverride.isValid())
+    p->setStrokeBrush(node->strokeOverride);
 }
 
 Brush SvgPainter::gradientBrush(const SvgGradient* gradnode, const SvgNode* dest)

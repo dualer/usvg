@@ -176,6 +176,12 @@ public:
   const char* xmlId() const { return m_id.c_str(); }
   void setXmlId(const char* id);
 
+  // A colour to draw this node in, in place of the one it carries - for a mark that lies over another mark, which is
+  //  drawn in the product of the two colours while what it stores stays its own (see updateMarkupBlend()). It is not an
+  //  attribute: nothing about the document changes, so drawing a page never makes the document dirty.
+  Color fillOverride = Color::INVALID_COLOR;
+  Color strokeOverride = Color::INVALID_COLOR;
+
   const char* xmlClass() const { return m_class.c_str(); }
   void setXmlClass(const char* str);
   bool hasClass(const char* s) const;

@@ -8,12 +8,23 @@
 class PdfWriter
 {
 public:
+  // A link annotation added on top of the ones the page itself carries (see addLink()). Both ends are in
+  //  PDF points with the origin at the top left of the page, like the rectangles SvgDocument links use.
+  struct Link
+  {
+    Rect rect;   // the area a tap has to land on
+    int page;    // 0-based page of this document the link jumps to
+    Point pos;   // top left of the part of that page to show
+    Link(const Rect& r, int p, const Point& at) : rect(r), page(p), pos(at) {}
+  };
+
   struct Page
   {
     real width;
     real height;
     std::string content;
     std::list<std::string> annots;
+    std::list<Link> links;
 
     Page(real w, real h, size_t mincontent = 1024) : width(w), height(h) { content.reserve(mincontent); }
   };
@@ -76,8 +87,15 @@ public:
 
   PdfWriter(int npages);
   void drawNode(const SvgNode* node);
+  // Draws |node| moved by (dx, dy) in page units on the page being written. An endless canvas is one long sheet of
+  //  paper that goes into the file cut into the sheets it is printed on, each with the writing moved up by as many
+  //  sheets as come before it.
+  void drawNodeMoved(const SvgNode* node, real dx, real dy);
   void newPage(real w, real h, real ptsPerDim);
   void write(std::ostream& out);
+  // Adds a link annotation to the page being written (call it after newPage() and before the next one).
+  //  |rect| and |pos| are in PDF points, origin at the top left of the page they are on.
+  void addLink(const Rect& rect, int page, const Point& pos);
 
   std::function<SvgNode*(const char*, int*)> resolveLink;
 
