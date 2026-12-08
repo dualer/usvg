@@ -51,7 +51,8 @@ int SvgWriter::writeNumbersList(char* str, const std::vector<real>& vals, char s
     ii += realToStr(str + ii, val, prec);
     str[ii++] = sep;
   }
-  str[--ii] = '\0';  // overwrite trailing separator
+  if(ii > 0) --ii;  // overwrite trailing separator (if any)
+  str[ii] = '\0';
   return ii;  // note return value does not include null terminator
 }
 

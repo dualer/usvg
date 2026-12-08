@@ -522,13 +522,17 @@ void PdfWriter::applyStyle(const SvgNode* node)
       std::vector<real> dashes(dashf.begin(), dashf.end());
       // remove -1 used to terminate dash array (and any extra -1 from before this fix was added)
       while(!dashes.empty() && dashes.back() < 0) { dashes.pop_back(); }
-      std::string dashstr;
-      char buff[64];
-      for(real val : dashes) {
-        int n = realToStr(buff, val, 2);
-        dashstr.append(" ").append(buff, buff+n);
+      if(dashes.empty())
+        writef("[] 0 d");  // empty dash array: nothing to read past the empty string
+      else {
+        std::string dashstr;
+        char buff[64];
+        for(real val : dashes) {
+          int n = realToStr(buff, val, 2);
+          dashstr.append(" ").append(buff, buff+n);
+        }
+        writef("[%s] 0 d", dashstr.c_str()+1);  // 0 for dash offset for now
       }
-      writef("[%s] 0 d", dashstr.c_str()+1);  // 0 for dash offset for now
     }
     //case SvgAttr::VECTOR_EFFECT:
     //else if(attr.name == "vector-effect")
