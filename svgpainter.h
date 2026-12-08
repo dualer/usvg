@@ -1,6 +1,6 @@
 #pragma once
 #include "svgnode.h"
-#include "ulib/painter.h"
+#include "painter.h"
 
 class SvgPainter
 {
@@ -36,12 +36,18 @@ public:
   SvgPainter(Painter* _p) : p(_p) {}
   void drawNode(const SvgNode* node, const Rect& dirty = Rect());
   std::vector<GlyphPosition> glyphPositions(const SvgText* node);
+  // font metrics for text node (see Painter::textMetrics) - line height is the spacing of lines of <text>;
+  //  sampleWidth is width of a sample string, to detect changes (e.g. font family or weight) not affecting
+  //  vertical metrics (0 for SVG fonts)
+  void textMetrics(const SvgText* node, real* ascent, real* descent, real* lineh, real* sampleWidth = NULL);
   Rect nodeBounds(const SvgNode* node);
 
   static std::string breakText(const SvgText* node, real maxWidth);
   static void elideText(SvgText* textnode, real maxWidth);
   static Rect calcDirtyRect(const SvgNode* node);
   static void clearDirty(const SvgNode* node);
+  // render document to w x h image (scaled to fit, transparent background) w/ SW renderer; RGBA, not premultiplied
+  static Image toImage(const SvgDocument* doc, int w, int h, int painterFlags = Painter::NO_TEXT);
 
 private:
   void initPainter();

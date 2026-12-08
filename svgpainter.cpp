@@ -25,6 +25,18 @@ void SvgPainter::drawNode(const SvgNode* node, const Rect& dirty)
   p->restore();
 }
 
+Image SvgPainter::toImage(const SvgDocument* doc, int w, int h, int painterFlags)
+{
+  Image img(w, h);
+  Painter painter((painterFlags & ~Painter::PAINT_MASK) | Painter::PAINT_SW, &img);
+  painter.setBackgroundColor(Color::INVALID_COLOR);  // skip BG since image already inited to zeros
+  painter.beginFrame();
+  painter.scale(w/doc->width().px(), h/doc->height().px());
+  SvgPainter(&painter).drawNode(doc);
+  painter.endFrame();
+  return img;
+}
+
 Rect SvgPainter::nodeBounds(const SvgNode* node)
 {
   ASSERT((p->createFlags & Painter::PAINT_MASK) == Painter::PAINT_NULL && "Cannot use same SvgPainter for drawing and bounds calc!");
@@ -58,6 +70,29 @@ std::vector<GlyphPosition> SvgPainter::glyphPositions(const SvgText* node)
   extraStates.clear();
   p->restore();
   return positions;
+}
+
+void SvgPainter::textMetrics(const SvgText* node, real* ascent, real* descent, real* lineh, real* sampleWidth)
+{
+  p->save();
+  p->reset();
+  initPainter();
+  applyParentStyle(node, true);
+  applyStyle(node, true);
+  if(extraState().svgFont) {
+    // see drawTextText(); SVG fonts don't provide ascent and descent, so use typical values
+    real size = p->fontSize();
+    if(ascent) *ascent = 0.9*size;
+    if(descent) *descent = -0.2*size;
+    if(lineh) *lineh = 1.1*size;
+    if(sampleWidth) *sampleWidth = 0;
+  }
+  else {
+    p->textMetrics(ascent, descent, lineh);
+    if(sampleWidth) *sampleWidth = p->textBounds(0, 0, "Mi0 ");
+  }
+  extraStates.clear();
+  p->restore();
 }
 
 // really, we should either reset Painter except for transform and clip, or not set anything
@@ -383,10 +418,8 @@ Brush SvgPainter::gradientBrush(const SvgGradient* gradnode, const SvgNode* dest
   }
   else
     grad.setObjectBBox(Rect());
-  Brush b(&grad);
-  if(gradnode->hasTransform())
-    b.setMatrix(gradnode->getTransform());
-  return b;
+  grad.setTransform(gradnode->getTransform());  // identity if no gradientTransform
+  return Brush(&grad);
 }
 
 void SvgPainter::resolveFont(SvgDocument* doc)  //, const char* families)
@@ -415,9 +448,17 @@ void SvgPainter::drawPattern(const SvgPattern* pattern, const Path2D* path)
   Rect dest = path->boundingRect();
   real destw = dest.width();
   real desth = dest.height();
+  // tile in pattern space; for objectBoundingBox units, x, y, width, height are fractions of bounding box
   Rect cell = pattern->m_cell;
+  if(pattern->m_patternUnits == SvgPattern::objectBoundingBox)
+    cell = Rect::ltwh(dest.left + cell.left*destw, dest.top + cell.top*desth, cell.width()*destw, cell.height()*desth);
+  real w = cell.width();
+  real h = cell.height();
+  if(!(w > 0 && h > 0))  // zero size tile disables rendering
+    return;
+  if(pattern->m_patternContentUnits == SvgPattern::objectBoundingBox && !(destw > 0 && desth > 0))
+    return;
   Rect oldDirty = dirtyRect;
-  dirtyRect = Rect();
 
   p->save();
   Transform2D tfin = p->getTransform();
@@ -430,40 +471,37 @@ void SvgPainter::drawPattern(const SvgPattern* pattern, const Path2D* path)
   applyStyle(pattern);  // this resets transform
   p->setTransform(tfin);
   p->setClipRect(clipin);
-  // finally ready!
-  if(pattern->m_patternUnits == SvgPattern::objectBoundingBox)
-    cell = Rect::ltwh(cell.left*destw, cell.top*desth, cell.width()*destw, cell.height()*desth);
-  if(pattern->m_patternContentUnits == SvgPattern::objectBoundingBox) {
-    p->translate(-dest.left, -dest.top);
-    p->scale(1/destw, 1/desth);
-  }
+  // clip to bounding box of shape in user space (only rect clipping is supported, so a pattern on a non-rect
+  //  shape fills the shape's bounding box)
+  p->clipRect(dest);
   if(pattern->hasTransform())
     p->transform(pattern->getTransform());
-
-  Rect localDirty = (p->getTransform().inverse() * initialTransform).mapRect(oldDirty);
-  real w = cell.width();
-  real h = cell.height();
-  real x0 = fmod(cell.left, w);
-  real y0 = fmod(cell.top, h);
-  x0 -= x0 > 0 ? w : 0;
-  y0 -= y0 > 0 ? h : 0;
-  x0 += w*std::max(0,int((localDirty.left - x0)/w));
-  y0 += h*std::max(0,int((localDirty.top - y0)/h));
-  real xmax = std::min(dest.right, localDirty.right);
-  real ymax = std::min(dest.bottom, localDirty.bottom);
-
-  // would be better to disable dirtyRect checking when drawing pattern
-  dirtyRect = pattern->m_cell.toSize();
-  // clip ruling to dest
-  p->clipRect(dest);
-  for(real xoffset = x0; xoffset < xmax; xoffset += w) {
-    for(real yoffset = y0; yoffset < ymax; yoffset += h) {
-      p->translate(xoffset, yoffset);
-      // standard specifies that pattern contents be clipped to unit cell
-      ///p->clipRect(cell.toSize());
-      drawChildren(pattern);
-      p->translate(-xoffset, -yoffset);
+  // range of tiles to draw: bounding box of shape (and dirty rect, if any) mapped to pattern space
+  Transform2D tfpattern = p->getTransform();
+  Transform2D invpattern = tfpattern.inverse();
+  Rect range = (invpattern * tfin).mapRect(dest);
+  if(oldDirty.isValid())
+    range.rectIntersect((invpattern * initialTransform).mapRect(oldDirty));
+  real x0 = cell.left + w*std::floor((range.left - cell.left)/w);
+  real y0 = cell.top + h*std::floor((range.top - cell.top)/h);
+  // guard against tiny tiles (e.g. from rounding) taking forever to draw
+  if(range.isValid() && (range.right - x0)/w * (range.bottom - y0)/h < 1E6) {
+    // contents are drawn w/o culling (insideUse w/ invalid dirtyRect) since bounds of pattern contents are not
+    //  in tile coordinates
+    dirtyRect = Rect();
+    ++insideUse;
+    for(real xoffset = x0; xoffset < range.right; xoffset += w) {
+      for(real yoffset = y0; yoffset < range.bottom; yoffset += h) {
+        p->setTransform(tfpattern);
+        p->translate(xoffset, yoffset);
+        if(pattern->m_patternContentUnits == SvgPattern::objectBoundingBox)
+          p->scale(destw, desth);
+        // standard specifies that pattern contents be clipped to unit cell
+        ///p->clipRect(cell.toSize());
+        drawChildren(pattern);
+      }
     }
+    --insideUse;
   }
   dirtyRect = oldDirty;
   extraStates.pop_back();
@@ -781,7 +819,7 @@ Point SvgPainter::drawTextText(const SvgTspan* node, Point pos,
 
       if(!textPath.empty()) {
         Point normal;
-        Point pt = textPath.positionAlongPath(pos.x - textPathOffset, &normal);
+        Point pt = textPath.positionAlongPath(pos.x + textPathOffset, &normal);
         if(pt.isNaN())
           continue;  // if position is not on path, glyph is not rendered
         p->translate(pt);
