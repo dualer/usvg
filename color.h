@@ -55,6 +55,26 @@ public:
   friend bool operator==(const Color& a, const Color& b) { return a.color == b.color; }
   friend bool operator!=(const Color& a, const Color& b) { return a.color != b.color; }
 
+  // What is left of a colour when the page it is on is shown dark (View > Invert Colors): the light is turned over, so the
+  //  paper of a white page reads dark and its black ink light, while the hue stays where it was - a red line is still red, and
+  //  a drawing is not a negative - and both ends are pulled in from black and white so that nothing on the page glares.
+  //  They are written the way a Color keeps them (see SHIFT_R and friends), so #242526 is (38,37,36) read as red, green and
+  //  blue - a warm near-black - and #C1C9CD is (205,201,193), a warm light grey:
+  static constexpr color_t DARK_VIEW_PAPER = 0xFF242526u;
+  static constexpr color_t DARK_VIEW_INK = 0xFFC1C9CDu;
+  static Color darkViewColor(Color c)
+  {
+    // the grey this light comes to: each channel has its own slope, so the greys of the dark page are warm rather than neutral
+    const int y = c.luma(), inv = 255 - y;
+    // what is left of a colour is what carries its hue - a little less of it than on the white page, so that coloured ink does
+    //  not shout on a dark one
+    const int rr = 38 + inv*167/255 + (c.red() - y)*3/5;
+    const int gg = 37 + inv*164/255 + (c.green() - y)*3/5;
+    const int bb = 36 + inv*157/255 + (c.blue() - y)*3/5;
+    auto clamp = [](int v){ return v < 0 ? 0 : (v > 255 ? 255 : v); };
+    return Color(clamp(rr), clamp(gg), clamp(bb), c.alpha());
+  }
+
   // shifts
   // OpenGL uses byte-order RGBA, corresponding to word-order ABGR32 on little endian (x86) and RGBA32 on big endian (arm)
   static constexpr int SHIFT_A = 24; //24;

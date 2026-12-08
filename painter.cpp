@@ -886,7 +886,8 @@ NVGcolor Painter::colorToNVGColor(Color color, float alpha)
   float a = alpha >= 0 ? alpha : color.alpha() / 255.0f;
   if(a < 1.0f && a > 0.0f && sRGB() && currState().sRGBAdjAlpha)
     a = 1.0f - std::pow(1.0f - a, 2.2f);
-  color.color ^= currState().colorXorMask;
+  if(currState().darkView)
+    color = Color::darkViewColor(color);
   return nvgRGBA(color.red(), color.green(), color.blue(), (unsigned char)(a*255.0f + 0.5f));
 }
 

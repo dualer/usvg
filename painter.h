@@ -100,7 +100,7 @@ public:
     // other
     Rect clipBounds = Rect::ltrb(REAL_MIN, REAL_MIN, REAL_MAX, REAL_MAX);
     float globalAlpha = 1.0;
-    color_t colorXorMask = 0;
+    bool darkView = false;
     CompOp compOp = CompOp_SrcOver;
     bool antiAlias = true;
     bool sRGBAdjAlpha = false;
@@ -217,7 +217,11 @@ public:
   void setAtlasTextThreshold(float thresh);
 
   void setsRGBAdjAlpha(bool adj) { currState().sRGBAdjAlpha = adj; }
-  void setColorXorMask(color_t mask) { currState().colorXorMask = mask; }
+  // Show what is drawn from here on as a dark page: the light is turned over, so paper reads dark and ink light, while the
+  //  hues stay what they are (see Color::darkViewColor()). What is drawn as a picture rather than a colour - an image - never
+  //  goes through this (see drawImage()), so whoever draws a raster on such a page has to ask and map its pixels itself.
+  void setDarkView(bool on) { currState().darkView = on; }
+  bool darkView() const { return currState().darkView; }
 
   // background color
   void setBackgroundColor(const Color& c) { bgColor = c; }
