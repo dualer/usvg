@@ -100,7 +100,7 @@ public:
     // other
     Rect clipBounds = Rect::ltrb(REAL_MIN, REAL_MIN, REAL_MAX, REAL_MAX);
     float globalAlpha = 1.0;
-    bool darkView = false;
+    ColorView colorView = ColorView::Normal;
     CompOp compOp = CompOp_SrcOver;
     bool antiAlias = true;
     bool sRGBAdjAlpha = false;
@@ -217,11 +217,11 @@ public:
   void setAtlasTextThreshold(float thresh);
 
   void setsRGBAdjAlpha(bool adj) { currState().sRGBAdjAlpha = adj; }
-  // Show what is drawn from here on as a dark page: the light is turned over, so paper reads dark and ink light, while the
-  //  hues stay what they are (see Color::darkViewColor()). What is drawn as a picture rather than a colour - an image - never
-  //  goes through this (see drawImage()), so whoever draws a raster on such a page has to ask and map its pixels itself.
-  void setDarkView(bool on) { currState().darkView = on; }
-  bool darkView() const { return currState().darkView; }
+  // Show what is drawn from here on through one of the page views: Dark is Night Mode (Color::darkViewColor), Invert is
+  //  the RGB negative of Invert Colors (Color::invertViewColor). What is drawn as a picture rather than a colour - an image -
+  //  never goes through this (see drawImage()), so whoever draws a raster on such a page has to map its pixels itself.
+  void setColorView(ColorView view) { currState().colorView = view; }
+  ColorView colorView() const { return currState().colorView; }
 
   // background color
   void setBackgroundColor(const Color& c) { bgColor = c; }

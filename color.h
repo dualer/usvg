@@ -5,6 +5,10 @@
 
 typedef unsigned int color_t;
 
+// How a page is shown on screen without changing what the document keeps: Normal is the page itself, Dark is the warm
+//  night view (Color::darkViewColor), and Invert is a true RGB negative (Color::invertViewColor).
+enum class ColorView { Normal, Dark, Invert };
+
 // what about the convention that class and struct types get capital names, while simple types don't
 //  so real instead of Dim, and we could have typedef unsigned int color_t
 class Color {
@@ -55,7 +59,7 @@ public:
   friend bool operator==(const Color& a, const Color& b) { return a.color == b.color; }
   friend bool operator!=(const Color& a, const Color& b) { return a.color != b.color; }
 
-  // What is left of a colour when the page it is on is shown dark (View > Invert Colors): the light is turned over, so the
+  // What is left of a colour when the page it is on is shown dark (Night Mode): the light is turned over, so the
   //  paper of a white page reads dark and its black ink light, while the hue stays where it was - a red line is still red, and
   //  a drawing is not a negative - and both ends are pulled in from black and white so that nothing on the page glares.
   //  They are written the way a Color keeps them (see SHIFT_R and friends), so #242526 is (38,37,36) read as red, green and
@@ -73,6 +77,13 @@ public:
     const int bb = 36 + inv*157/255 + (c.blue() - y)*3/5;
     auto clamp = [](int v){ return v < 0 ? 0 : (v > 255 ? 255 : v); };
     return Color(clamp(rr), clamp(gg), clamp(bb), c.alpha());
+  }
+
+  // The opposite of a colour for Invert Colors: every RGB channel is complemented and alpha is left alone. This is the
+  //  photographic negative, unlike darkViewColor() which keeps hues and only turns the light over.
+  static Color invertViewColor(Color c)
+  {
+    return Color(255 - c.red(), 255 - c.green(), 255 - c.blue(), c.alpha());
   }
 
   // shifts
